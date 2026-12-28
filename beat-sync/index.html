@@ -135,7 +135,7 @@
   }
   .controls { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
   #btnStart { background: var(--bc); color: #000; }
-  #btnStop, #btnSound {
+  #btnStop, #btnSound, #btnMic {
     background: rgba(255,255,255,0.15); color: #fff;
     border: 1px solid rgba(255,255,255,0.25);
   }
@@ -230,6 +230,7 @@
         <button id="btnSound">Ton: an</button>
       </div>
       <div class="status" id="status">Kamera wird gestartet…</div>
+      <button id="btnMic" class="hidden">Mikro einschalten</button>
     </div>
   </div>
 </div>
@@ -417,9 +418,16 @@ async function initCamera() {
     video.srcObject = stream;
     video.classList.remove('hidden');
     video.classList.toggle('world', facing !== 'user');
-    statusEl.textContent = 'Kamera bereit' + (cameraMode === 'video' ? ' (ohne Mikrofon)' : '');
+    if (cameraMode === 'video') {
+      statusEl.textContent = 'Kamera bereit – Mikro aus';
+      $('btnMic').classList.remove('hidden');
+    } else {
+      statusEl.textContent = 'Kamera bereit (mit Mikro)';
+      $('btnMic').classList.add('hidden');
+    }
   } else {
     video.classList.add('hidden');
+    $('btnMic').classList.add('hidden');
     statusEl.textContent = 'Kein Kamera-Zugriff – Beat läuft trotzdem';
   }
 }
@@ -461,6 +469,7 @@ function startRecording() {
 
   recorder.ondataavailable = e => {
     if (!e.data || e.data.size === 0) return;
+    recChunks.push(e.data);
     if (isApp() && window.BeatSyncApp.pushChunk) {
       pushQueue = pushQueue.then(() => new Promise(res => {
         const r = new FileReader();
@@ -468,29 +477,32 @@ function startRecording() {
         r.onerror = res;
         r.readAsDataURL(e.data);
       }));
-    } else {
-      recChunks.push(e.data);
     }
   };
   recorder.onstop = async () => {
     recActive = false;
-    const blob = new Blob(recChunks, { type: recorder.mimeType || 'video/webm' });
-    const dur = lastDuration || 0;
-    await idbAdd({ name: name, blob: blob, t: Date.now(), dur: dur });
+    const rec = recorder;
+    try {
+      const blob = new Blob(recChunks, { type: (rec && rec.mimeType) || 'video/webm' });
+      if (blob.size > 0) {
+        await idbAdd({ name: name, blob: blob, t: Date.now(), dur: lastDuration || 0 });
+        showMsg('In Galerie gespeichert', 1800);
+      }
+    } catch (e) { }
     if (isApp() && window.BeatSyncApp.finishRecording) {
       try { window.BeatSyncApp.finishRecording(); } catch (e) {}
     }
     recChunks = [];
+    recorder = null;
   };
   if (isApp() && window.BeatSyncApp.startRecording) {
     try { window.BeatSyncApp.startRecording(name); } catch (e) {}
   }
-  recorder.start(4000);
+  try { recorder.start(4000); } catch (e) { recorder = null; recActive = false; statusEl.textContent = 'Aufnahme-Start fehlgeschlagen'; return false; }
   return true;
 }
 function stopRecording() {
   if (recorder && recorder.state === 'recording') recorder.stop();
-  recorder = null;
 }
 
 /* ---------- Sport-Modus ---------- */
@@ -519,7 +531,7 @@ async function startAll() {
   $('btnStart').classList.add('hidden');
   $('btnStop').classList.remove('hidden');
   showMsg('LOS!');
-  statusEl.textContent = 'Läuft – ' + curBpm + ' BPM' + (recOk ? ' – Aufnahme läuft' : '');
+  statusEl.textContent = 'Läuft – ' + curBpm + ' BPM' + (recOk ? (cameraMode === 'full' ? ' – Aufnahme mit Ton' : ' – Aufnahme ohne Ton') : ' – keine Aufnahme');
   if ('wakeLock' in navigator) {
     navigator.wakeLock.request('screen').then(wl => { wakeLock = wl; }).catch(() => {});
   }
@@ -609,6 +621,19 @@ $('btnSport').addEventListener('click', enterSport);
 $('btnGallery').addEventListener('click', () => { showScreen('gallery'); renderGallery(); });
 $('btnGalBack').addEventListener('click', () => showScreen('home'));
 $('btnBack').addEventListener('click', () => showScreen('home'));
+window.onMicGranted = async () => {
+  $('btnMic').classList.add('hidden');
+  if (running) { showMsg('Mikro aktiv ab dem nächsten Start', 2500); return; }
+  stopStream();
+  await initCamera();
+};
+$('btnMic').addEventListener('click', async () => {
+  if (isApp() && window.BeatSyncApp.requestMic) {
+    try { window.BeatSyncApp.requestMic(); } catch (e) {}
+  } else {
+    await initCamera();
+  }
+});
 $('btnFlip').addEventListener('click', flipCam);
 $('btnStart').addEventListener('click', startAll);
 $('btnStop').addEventListener('click', stopAll);
