@@ -125,13 +125,17 @@ function draw(){
     ctx.beginPath();ctx.moveTo(c,c);ctx.arc(c,c,R,a0,a1);ctx.closePath();
     ctx.fillStyle=PALETTE[s.pi%PALETTE.length];ctx.fill();
     ctx.strokeStyle="rgba(0,0,0,.55)";ctx.lineWidth=2;ctx.stroke();
-    ctx.save();ctx.translate(c,c);ctx.rotate((i*seg+seg/2)*Math.PI/180);
-    ctx.textAlign="right";ctx.textBaseline="middle";
+    const mid=(i*seg+seg/2-90)*Math.PI/180;
+    const flip=Math.cos(mid)<0;
+    ctx.save();ctx.translate(c,c);ctx.rotate(flip?mid+Math.PI:mid);
+    ctx.textBaseline="middle";
     let fs=Math.min(26,R/8);
     ctx.font="800 "+fs+"px system-ui,sans-serif";
     const maxw=R*0.62;
-    while(ctx.measureText(s.name).width>maxw&&fs>9){fs--;ctx.font="800 "+fs+"px system-ui,sans-serif";}
-    ctx.fillStyle="#101010";ctx.fillText(s.name,R-16,0);
+    while(ctx.measureText(s.name).width>maxw&&fs>10){fs--;ctx.font="800 "+fs+"px system-ui,sans-serif";}
+    ctx.fillStyle="#101010";
+    if(flip){ctx.textAlign="left";ctx.fillText(s.name,-(R-16),0);}
+    else{ctx.textAlign="right";ctx.fillText(s.name,R-16,0);}
     ctx.restore();
   });
   ctx.beginPath();ctx.arc(c,c,24,0,Math.PI*2);ctx.fillStyle="#111";ctx.fill();
